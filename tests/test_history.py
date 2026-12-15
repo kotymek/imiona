@@ -6,6 +6,23 @@ from unittest.mock import patch
 from scripts import update_data as updater
 
 class HistoryTests(unittest.TestCase):
+    @patch('scripts.update_data.time.sleep')
+    @patch('scripts.update_data.urllib.request.urlopen')
+    def test_timeout_during_read_reopens_download(self, download, sleep):
+        download.return_value.__enter__.return_value.read.side_effect = [TimeoutError(), b'complete']
+        self.assertEqual(updater.request('https://example.org/data'), b'complete')
+        self.assertEqual(download.call_count, 2)
+        sleep.assert_called_once_with(5)
+
+    @patch('scripts.update_data.time.sleep')
+    @patch('scripts.update_data.urllib.request.urlopen')
+    def test_retries_stop_after_four_timeouts(self, download, sleep):
+        download.side_effect = TimeoutError()
+        with self.assertRaises(TimeoutError):
+            updater.request('https://example.org/data')
+        self.assertEqual(download.call_count, 4)
+        self.assertEqual(sleep.call_count, 3)
+
     def test_archive_keeps_dates_and_updates_same_date(self):
         with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as directory, patch.object(updater, 'HISTORY', Path(directory)):
             for date, count in [('2026-01-20', 10), ('2026-07-01', 11), ('2026-07-01', 12)]:

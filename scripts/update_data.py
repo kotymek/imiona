@@ -4,6 +4,9 @@ from __future__ import annotations
 import io
 import json
 import re
+import time
+import urllib.error
+from http.client import IncompleteRead
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,8 +21,18 @@ HISTORY = OUTPUT.parent / "history"
 
 def request(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "kotymek.github.io/1.0"})
-    with urllib.request.urlopen(req, timeout=60) as response:
-        return response.read()
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=90) as response:
+                return response.read()
+        except (urllib.error.URLError, TimeoutError, ConnectionError, IncompleteRead) as error:
+            if isinstance(error, urllib.error.HTTPError) and error.code not in (408, 429, 500, 502, 503, 504):
+                raise
+            if attempt == 3:
+                raise
+            delay = 5 * 2**attempt
+            print(f"Błąd pobierania ({error}). Ponawiam za {delay} s.", flush=True)
+            time.sleep(delay)
 
 
 def latest_resources() -> tuple[str, list[dict]]:
